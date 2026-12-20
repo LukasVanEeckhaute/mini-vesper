@@ -1,0 +1,23 @@
+[project]
+name = "mini-vesper"
+version = "0.1.0"
+description = "An AI agent that turns task descriptions into robot programs, tests them in simulation and fixes its own mistakes."
+readme = "README.md"
+authors = [
+    { name = "Lukas Van Eeckhaute", email = "lukas.van.eeckhaute@outlook.com" }
+]
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=2.2.6",
+    "pybullet>=3.2.7",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
+]
