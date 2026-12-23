@@ -4,14 +4,15 @@ import time
 import numpy as np
 import pybullet as p
 
-from mini_vesper.world import HOME, ARM_JOINTS, FINGER_JOINTS, TARGET_HAND
+from mini_vesper.world import HOME, ARM_JOINTS, FINGER_JOINTS, TARGET_HAND, is_on
 
 GRIPPER_DOWN = p.getQuaternionFromEuler([math.pi, 0, 0])
 
 class Robot:
-    def __init__(self, robot, objects, max_velocity=1.0, friction=1.0, realtime=True):
+    def __init__(self, robot, objects, gripper_object=None, max_velocity=1.0, friction=1.0, realtime=True):
         self.robot = robot 
         self.objects = objects
+        self.gripper_object = gripper_object
         self.realtime = realtime
         self.velocity = max_velocity
 
@@ -21,13 +22,17 @@ class Robot:
         for finger in FINGER_JOINTS:
             p.changeDynamics(self.robot, finger, maxJointVelocity=max_velocity, lateralFriction=friction)
 
-        self.go_home()
+        gear = p.createConstraint(
+        self.robot, FINGER_JOINTS[0],
+        self.robot, FINGER_JOINTS[1],
+        jointType=p.JOINT_GEAR,
+        jointAxis=[1, 0, 0],
+        parentFramePosition=[0, 0, 0],
+        childFramePosition=[0, 0, 0],
+        )
+        p.changeConstraint(gear, gearRatio=-1, erp=0.1, maxForce=50)
 
-    def _step(self, n=1):
-        for _ in range(n):
-            p.stepSimulation()
-            if self.realtime:
-                time.sleep(1/240)
+        self.go_home()
 
     def wait(self, seconds):
         self._step(int(seconds*240))
@@ -41,32 +46,6 @@ class Robot:
         pos, _ = p.getBasePositionAndOrientation(self.objects[object_name])
         return list(pos)
 
-    def _move_to_point(self, coordinates, timeout=3.0, tolerance=0.005):
-        """Moves the gripper of the robot to the coordinates directly (not necessarily in a straight line)
-
-        Returns True if it succeeded, else False
-        """
-        jointpositions = p.calculateInverseKinematics(self.robot, TARGET_HAND, targetPosition=coordinates, targetOrientation = GRIPPER_DOWN)
-        for id in range(7):
-            p.setJointMotorControl2(self.robot, id, controlMode=p.POSITION_CONTROL, targetPosition=jointpositions[id])
-        
-        distance = 1
-        step = 0
-        while distance > tolerance:
-            gripper_position = self.get_gripper_position()
-            distance = np.linalg.norm(np.array(coordinates)-np.array(gripper_position))
-            
-            step += 1
-            if step % 24 == 0:
-                jointpositions = p.calculateInverseKinematics(self.robot, TARGET_HAND, targetPosition=coordinates, targetOrientation = GRIPPER_DOWN)
-                for id in range(7):
-                    p.setJointMotorControl2(self.robot, id, controlMode=p.POSITION_CONTROL, targetPosition=jointpositions[id])
-            if step >= timeout*240:
-                return False
-            self._step()
-
-        return True
-
     def move_to(self, coordinates, L=0.01, timeout=3.0, tolerance=0.005):
         """Moves the gripper of the robot to the coordinates [x,y,z] in movements of length L to move in a straight line.
         
@@ -75,7 +54,7 @@ class Robot:
         gripper_coordinates = self.get_gripper_position()
         n = math.floor(np.linalg.norm(np.array(coordinates)-np.array(gripper_coordinates))/L)
         if n == 0:
-            self._move_to_point(coordinates)
+            return self._move_to_point(coordinates, timeout=timeout, tolerance=tolerance)
 
         for j in range(1,n+1):
             gripper_coordinates = self.get_gripper_position()
@@ -83,7 +62,9 @@ class Robot:
             for axis in [0,1,2]:
                 target[axis] = gripper_coordinates[axis] + (coordinates[axis] - gripper_coordinates[axis]) / (n-(j-1))
             
-            self._move_to_point(target, tolerance=L)
+            move = self._move_to_point(target, timeout=timeout, tolerance=L)
+            if not(move):
+                return False
 
         return True
 
@@ -156,7 +137,7 @@ class Robot:
         return False
 
     def pick(self, object_name):
-        """Grips an object and picks it up to HOME position
+        """Grips an object and picks it up 
 
         Returns True if succeeded, else False
         """
@@ -195,13 +176,105 @@ class Robot:
 
         object_coordinates = self.get_position(object_name)
         gripper_coordinates = self.get_gripper_position()
-        if not(abs(gripper_coordinates[2] - object_coordinates[2]) < 0.005):
+        if not(abs(gripper_coordinates[2] - object_coordinates[2]) < 0.02):
             print("Object hasn't been lifted")
             return False
 
+        self.gripper_object = object_name
         return True
 
+    def place_on(self, object_name):
+        """Places an object gripped by the gripper onto another object
+
+        Returns True if succeeded, else False
+        """
+        if self.gripper_object is None:
+            raise Exception("Gripper is holding no object")
+
+        target_object_bottom, target_object_top = p.getAABB(self.objects[object_name])
+        target_object_middle = list((np.array(target_object_bottom)+np.array(target_object_top))/2)
+
+        initial_coords = [
+            (target_object_bottom[0] + target_object_top[0]) / 2,
+            (target_object_bottom[1] + target_object_top[1]) / 2,
+            target_object_top[2]
+        ]
+        initial_move = self.move_to(list(np.array(initial_coords) + np.array([0,0,0.1])))
+        if not(initial_move):
+            print("Failed to make the initial movement to the object")
+            return False
+
+        self.wait(0.2)
+
+        gripper_object_bottom, gripper_object_top = p.getAABB(self.objects[self.gripper_object])
+        gripper_object_middle = list((np.array(gripper_object_bottom)+np.array(gripper_object_top))/2)
+        gripper_object_height = gripper_object_top[2] - gripper_object_bottom[2]
+        gripper_position = self.get_gripper_position()
+        shift = list(np.array(gripper_position) - np.array(gripper_object_middle))
+                
+        target_coords = [
+            target_object_middle[0] + shift[0],
+            target_object_middle[1] + shift[1], 
+            target_object_top[2] + gripper_object_height / 2 + shift[2] + 0.002
+        ]
         
+        placing_move = self.move_to(target_coords)
+        if not(placing_move):
+            print("Failed to make the final movement to the object")
+            return False
+
+        opened = self.open_gripper()
+        if not(opened):
+            print("Failed to open gripper")
+            return False
+
+        final_move = self.move_to(list(np.array(target_coords)+np.array([0,0,0.1])))
+        if not(final_move):
+            print("Failed to make final movement away from target object")
+            return False
+
+        if not(is_on(self.objects, self.gripper_object, object_name)):
+            print("The gripper object wasn't correctly stacked on the target object")
+            self.gripper_object = None
+            return False
+
+        self.gripper_object = None
+        return True
+    
+
+    #------------------Help functions------------------
+
+    def _step(self, n=1):
+        for _ in range(n):
+            p.stepSimulation()
+            if self.realtime:
+                time.sleep(1/240)
+    
+    def _move_to_point(self, coordinates, timeout=3.0, tolerance=0.005):
+        """Moves the gripper of the robot to the coordinates directly (not necessarily in a straight line)
+    
+        Returns True if it succeeded, else False
+        """
+        jointpositions = p.calculateInverseKinematics(self.robot, TARGET_HAND, targetPosition=coordinates, targetOrientation = GRIPPER_DOWN)
+        for arm in ARM_JOINTS:
+            p.setJointMotorControl2(self.robot, arm, controlMode=p.POSITION_CONTROL, targetPosition=jointpositions[arm])
+            
+        distance = 1
+        step = 0
+        while distance > tolerance:
+            gripper_position = self.get_gripper_position()
+            distance = np.linalg.norm(np.array(coordinates)-np.array(gripper_position))
+                
+            step += 1
+            if step % 24 == 0:
+                jointpositions = p.calculateInverseKinematics(self.robot, TARGET_HAND, targetPosition=coordinates, targetOrientation = GRIPPER_DOWN)
+                for arm in ARM_JOINTS:
+                    p.setJointMotorControl2(self.robot, arm, controlMode=p.POSITION_CONTROL, targetPosition=jointpositions[arm])
+            if step >= timeout*240:
+                return False
+            self._step()
+    
+        return True
         
 
 

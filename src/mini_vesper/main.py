@@ -9,10 +9,5 @@ walle = Robot(robot, objects)
 
 walle.pick("red_cube")
 
-walle.wait(2)
-
-walle.open_gripper()
-
-walle.wait(1)
-
-walle.pick("blue_cube")
+walle.place_on("blue_cube")
+walle.wait(3)
