@@ -290,11 +290,3 @@ class Robot:
             self._step()
     
         return True
-        
-
-
-    
-         
-        
-
-
