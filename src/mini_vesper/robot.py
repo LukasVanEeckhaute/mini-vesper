@@ -35,19 +35,26 @@ class Robot:
         self.go_home()
 
     def wait(self, seconds):
+        """Lets the simulation run a couple of seconds without doing anything."""
         self._step(int(seconds*240))
 
     def get_gripper_position(self):
-        """Returns coordinates of gripper in a list."""
+        """Returns the coordinates of the point in between the fingers of the 
+        gripper as a list
+        """
         return list(p.getLinkState(self.robot, TARGET_HAND)[4])
 
     def get_position(self, object_name):
-        """Returns base coordinates of object as a list"""
+        """Returns the coordinates of the center of an object with object name:
+        object_name
+        """
         pos, _ = p.getBasePositionAndOrientation(self.objects[object_name])
         return list(pos)
 
     def move_to(self, coordinates, L=0.01, timeout=3.0, tolerance=0.005):
-        """Moves the gripper of the robot to the coordinates [x,y,z] in movements of length L to move in a straight line.
+        """Moves the gripper of the robot so that the coordinates of the point
+        in between the fingers matches the coordinates given in a list [x,y,z] 
+        in meters
         
         returns True if it succeeded, else False.
         """
@@ -71,7 +78,9 @@ class Robot:
 
 
     def go_home(self, timeout=3.0, tolerance=0.005):
-        """Moves the robot with all its joints to the HOME position
+        """Moves the robot with all its joints to the HOME position, this is 
+        a neutral position above the table. Not in a straigh line unlike move_to 
+        so it can't be used when the gripper is holding an object.
 
         Returns True if succeeded, else False
         """
@@ -92,7 +101,8 @@ class Robot:
 
 
     def open_gripper(self, timeout = 1.0, tolerance=0.005):
-        """Fully opens the gripper.
+        """Fully opens the gripper. If the gripper is holding an object, the 
+        object is dropped.
         
         Returns True if fingers fully extend, else False
         """
@@ -117,7 +127,7 @@ class Robot:
     def close_gripper(self, timeout=1.0, tolerance=0.005):
         """Closes the gripper until the fingers aren't moving.
         
-        Returns True if fingers don't fully close and grip something, else False
+        Returns True if something has been picked up, else False
         """
         for finger in FINGER_JOINTS:
             p.setJointMotorControl2(self.robot, finger, p.POSITION_CONTROL, targetPosition=0.0, force=5)
@@ -137,7 +147,9 @@ class Robot:
         return False
 
     def pick(self, object_name):
-        """Grips an object and picks it up 
+        """Returns to HOME position, opens gripper, lowers to 10 cm above the
+        object with name object_name, lowers and grips the object and raises 
+        to 10 cm above the object again.
 
         Returns True if succeeded, else False
         """
@@ -184,7 +196,10 @@ class Robot:
         return True
 
     def place_on(self, object_name):
-        """Places an object gripped by the gripper onto another object
+        """Places the object which is being held by the gripper (if no object
+        is being held -> exception error) on an object with object name: 
+        object_name. After doing so the gripper is raised 10 cm above the 
+        object which it just released. 
 
         Returns True if succeeded, else False
         """
