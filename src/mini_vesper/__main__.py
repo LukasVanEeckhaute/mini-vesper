@@ -13,6 +13,7 @@ def main():
     parser.add_argument("task", type=str, help="the task in plain language")
     parser.add_argument("--nogui", action="store_true", help="run without a window")
     parser.add_argument("--model", default="claude-haiku-5-5", help="the Claude model to use")
+    parser.add_argument("--maxtokens", default=1500, help="max tokens the agent is allowed to use")
 
     args = parser.parse_args()
 
@@ -20,7 +21,7 @@ def main():
     robot = Robot(robot_id, objects) if not(args.nogui) else Robot(robot_id, objects, realtime=False)
 
     try:
-        output,usage = generate_code(robot, args.task, model=args.model)
+        output,usage = generate_code(robot, args.task, model=args.model, max_tokens=int(args.maxtokens))
         print("====RESPONSE====")
         print(output)
         print("Input tokens:", usage.input_tokens)

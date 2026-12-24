@@ -9,7 +9,7 @@ from mini_vesper.world import HOME, ARM_JOINTS, FINGER_JOINTS, TARGET_HAND, is_o
 GRIPPER_DOWN = p.getQuaternionFromEuler([math.pi, 0, 0])
 
 class Robot:
-    def __init__(self, robot, objects, gripper_object=None, max_velocity=1.0, friction=1.0, realtime=True):
+    def __init__(self, robot, objects, gripper_object=None, max_velocity=1.0, friction=2.0, realtime=True):
         self.robot = robot 
         self.objects = objects
         self.gripper_object = gripper_object
@@ -55,9 +55,13 @@ class Robot:
         """Moves the gripper of the robot so that the coordinates of the point
         in between the fingers matches the coordinates given in a list [x,y,z] 
         in meters. It does this by moving in an arc around the base of the robot.
+        Raises ValueError if target coordinates are closer than 0.3 m or further than
+        0.7 m  from base and if x < 0.1.
         
         returns True if it succeeded, else False.
         """
+        self._check_workspace(coordinates[0], coordinates[1])
+
         gripper_x, gripper_y, gripper_z = self.get_gripper_position()
         start_angle, start_r, start_z = [math.atan2(gripper_y,gripper_x), math.hypot(gripper_x, gripper_y), gripper_z]
 
@@ -122,6 +126,7 @@ class Robot:
             velocity = [p.getJointState(self.robot, f)[1] for f in FINGER_JOINTS]
 
             if all(pos > 0.04 - tolerance for pos in position):
+                self.gripper_object = None
                 return True
             if all(abs(v) < 0.001 for v in velocity):
                 return False
@@ -136,7 +141,7 @@ class Robot:
         Returns True if something has been picked up, else False
         """
         for finger in FINGER_JOINTS:
-            p.setJointMotorControl2(self.robot, finger, p.POSITION_CONTROL, targetPosition=0.0, force=5)
+            p.setJointMotorControl2(self.robot, finger, p.POSITION_CONTROL, targetPosition=0.0, force=20)
 
         self._step(10)
         t = 10/240
@@ -161,7 +166,7 @@ class Robot:
         """
 
         if self.gripper_object is not None:
-            raise Exception("Gripper is already holding an object")
+            raise Exception(f"Can't pick up {object_name}, gripper is already holding {self.gripper_object}")
 
         initial_home_position = self.go_home()
         if not(initial_home_position):
@@ -216,6 +221,8 @@ class Robot:
         if self.gripper_object is None:
             raise Exception("Gripper is holding no object")
 
+        gripped_object = self.gripper_object
+
         target_object_bottom, target_object_top = p.getAABB(self.objects[object_name])
         target_object_middle = list((np.array(target_object_bottom)+np.array(target_object_top))/2)
 
@@ -258,14 +265,63 @@ class Robot:
             print("Failed to make final movement away from target object")
             return False
 
-        if not(is_on(self.objects, self.gripper_object, object_name)):
+        if not(is_on(self.objects, gripped_object, object_name)):
             print("The gripper object wasn't correctly stacked on the target object")
             self.gripper_object = None
             return False
 
         self.gripper_object = None
         return True
-    
+
+    def place_at(self, coordinates):
+        """Places the object which is being held by the gripper (if no
+        object is being held -> exception error) at the given coordinates.
+        After releasing the object, the gripper is moved to 10 cm above the ground.
+        Raises ValueError if target coordinates are closer than 0.3 m or further than
+        0.7 m  from base and if x < 0.1.
+
+        returns True if succeeded, else False
+        """
+        if self.gripper_object is None:
+            raise Exception("Gripper is holding no object")
+
+        initial_movement = self.move_to(list(np.array(coordinates) + np.array([0,0,0.1])))
+        if not initial_movement:
+            print(f"Failed to move to coordinates: {coordinates}")
+            return False
+
+        self.wait(0.2)
+        
+        gripper_object_bottom, gripper_object_top = p.getAABB(self.objects[self.gripper_object])
+        gripper_object_middle = list((np.array(gripper_object_bottom)+np.array(gripper_object_top))/2)
+        gripper_object_height = gripper_object_top[2] - gripper_object_bottom[2]
+        gripper_position = self.get_gripper_position()
+        shift = list(np.array(gripper_position) - np.array(gripper_object_middle))
+
+        target_coords = [
+            coordinates[0] + shift[0],
+            coordinates[1] + shift[1], 
+            coordinates[2] + gripper_object_height / 2 + shift[2] + 0.002
+        ]
+
+        placing_movement = self.move_to(target_coords)
+        if not placing_movement:
+            print("Failed to preform placing movement")
+            return False
+
+        opened = self.open_gripper()
+        if not opened:
+            print("Failed to release object")
+            return False
+
+        final_move = self.move_to(list(np.array(coordinates) + np.array([0,0,0.1])))
+        if not final_move:
+            print(f"Failed to move away from the dropped object at {coordinates}")
+            return False
+        
+        self.gripper_object = None
+        return True
+
 
     #------------------Help functions------------------
 
@@ -300,3 +356,10 @@ class Robot:
             self._step()
     
         return True
+
+    def _check_workspace(self, x, y):
+        """Checks if x- and y-coordinates are within the workspace of the robot, if not it raises a ValueError"""
+        distance_to_base = math.hypot(x,y)
+        if x < 0 or distance_to_base < 0.3 or distance_to_base > 7:
+            raise ValueError(f"Target ({x},{y}) is outside the safe workspace. Choose a point with x > 0.1 and a distance between 0.3 and 0.7m from the base")
+

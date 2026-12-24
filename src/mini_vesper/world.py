@@ -23,7 +23,7 @@ def create_world(gui=True):
     objects = {
     "red_cube" : p.loadURDF("cube_small.urdf", [0.5,0.1,0.025]),
     "blue_cube" : p.loadURDF("cube_small.urdf", [0.3,-0.4,0.025]),
-    "purple_cube" : p.loadURDF("cube_small.urdf", [-0.5,0.1,0.025]),
+    "purple_cube" : p.loadURDF("cube_small.urdf", [0.1,0.6,0.025]),
     "green_cube" : p.loadURDF("cube_small.urdf", [0.1,0.5,0.025]),
     }   
     p.changeVisualShape(objects["red_cube"], -1, rgbaColor=[1, 0, 0, 1])

@@ -11,7 +11,10 @@ load_dotenv()
 client = Anthropic()
 
 SYSTEM_PROMPT = """\
-You control a robotarm with Python-code
+You control a robotarm with Python-code.
+The robot works reliably only in front of itself (x > 0),
+at a distance between 0.3 and 0.7 meters from the base.
+Place objects (including temporary spots) only inside this zone.
 
 Answer with a single Python code block and nothing else
 """
