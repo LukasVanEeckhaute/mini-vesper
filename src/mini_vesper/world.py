@@ -22,10 +22,14 @@ def create_world(gui=True):
         p.resetJointState(robot, i, angle)
     objects = {
     "red_cube" : p.loadURDF("cube_small.urdf", [0.5,0.1,0.025]),
-    "blue_cube" : p.loadURDF("cube_small.urdf", [0.3,-0.4,0.025])
-    }
+    "blue_cube" : p.loadURDF("cube_small.urdf", [0.3,-0.4,0.025]),
+    "purple_cube" : p.loadURDF("cube_small.urdf", [-0.5,0.1,0.025]),
+    "green_cube" : p.loadURDF("cube_small.urdf", [0.1,0.5,0.025]),
+    }   
     p.changeVisualShape(objects["red_cube"], -1, rgbaColor=[1, 0, 0, 1])
     p.changeVisualShape(objects["blue_cube"], -1, rgbaColor=[0, 0, 1, 1])
+    p.changeVisualShape(objects["purple_cube"], -1, rgbaColor=[0.5, 0, 0.5, 1])
+    p.changeVisualShape(objects["green_cube"], -1, rgbaColor=[0, 1, 0, 1])
     for object_name in objects:
         p.changeDynamics(objects[object_name], -1, lateralFriction=1.0)
 

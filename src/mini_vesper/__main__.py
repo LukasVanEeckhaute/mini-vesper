@@ -17,7 +17,7 @@ def main():
     args = parser.parse_args()
 
     robot_id, objects = create_world() if not(args.nogui) else create_world(gui=False)
-    robot = Robot(robot_id, objects) if not(args.nogui) else Robot(robot_id, object, realtime=False)
+    robot = Robot(robot_id, objects) if not(args.nogui) else Robot(robot_id, objects, realtime=False)
 
     try:
         output,usage = generate_code(robot, args.task, model=args.model)

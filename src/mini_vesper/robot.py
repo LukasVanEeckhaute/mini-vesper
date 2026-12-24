@@ -54,33 +54,39 @@ class Robot:
     def move_to(self, coordinates, L=0.01, timeout=3.0, tolerance=0.005):
         """Moves the gripper of the robot so that the coordinates of the point
         in between the fingers matches the coordinates given in a list [x,y,z] 
-        in meters
+        in meters. It does this by moving in an arc around the base of the robot.
         
         returns True if it succeeded, else False.
         """
-        gripper_coordinates = self.get_gripper_position()
-        n = math.floor(np.linalg.norm(np.array(coordinates)-np.array(gripper_coordinates))/L)
-        if n == 0:
-            return self._move_to_point(coordinates, timeout=timeout, tolerance=tolerance)
+        gripper_x, gripper_y, gripper_z = self.get_gripper_position()
+        start_angle, start_r, start_z = [math.atan2(gripper_y,gripper_x), math.hypot(gripper_x, gripper_y), gripper_z]
 
-        for j in range(1,n+1):
-            gripper_coordinates = self.get_gripper_position()
-            target = [0,0,0]
-            for axis in [0,1,2]:
-                target[axis] = gripper_coordinates[axis] + (coordinates[axis] - gripper_coordinates[axis]) / (n-(j-1))
-            
-            move = self._move_to_point(target, timeout=timeout, tolerance=L)
+        target_x, target_y, target_z = coordinates
+        end_angle, end_r, end_z = [ math.atan2(target_y, target_x), math.hypot(target_x, target_y), target_z]
+
+        angle_difference = ((end_angle - start_angle) + math.pi) % (2*math.pi) - math.pi
+        r_difference = end_r - start_r
+        z_difference = end_z - start_z
+
+        travel_distance = math.sqrt((angle_difference*(start_r + r_difference/2))**2 + r_difference**2 + z_difference**2)
+
+        steps = max(1, math.ceil(travel_distance / L))
+
+        for j in range(1, steps+1):
+            new_angle, new_r, new_z = [start_angle + j * angle_difference/steps, start_r + j * r_difference / steps, start_z + j * z_difference / steps]
+            new_coords = [new_r * math.cos(new_angle), new_r * math.sin(new_angle), new_z]
+
+            tol = tolerance if j == steps else 1.5 * L
+
+            move = self._move_to_point(new_coords, timeout=timeout, tolerance=tol)
             if not(move):
                 return False
-
+            
         return True
-
-
 
     def go_home(self, timeout=3.0, tolerance=0.005):
         """Moves the robot with all its joints to the HOME position, this is 
-        a neutral position above the table. Not in a straigh line unlike move_to 
-        so it can't be used when the gripper is holding an object.
+        a neutral position above the table. This cannot be used when the gripper is holding an object!
 
         Returns True if succeeded, else False
         """
@@ -153,6 +159,10 @@ class Robot:
 
         Returns True if succeeded, else False
         """
+
+        if self.gripper_object is not None:
+            raise Exception("Gripper is already holding an object")
+
         initial_home_position = self.go_home()
         if not(initial_home_position):
             print("Failed to reach initial HOME position")
@@ -266,7 +276,7 @@ class Robot:
                 time.sleep(1/240)
     
     def _move_to_point(self, coordinates, timeout=3.0, tolerance=0.005):
-        """Moves the gripper of the robot to the coordinates directly (not necessarily in a straight line)
+        """Moves the gripper of the robot directly to the coordinates
     
         Returns True if it succeeded, else False
         """
