@@ -4,7 +4,7 @@ import time
 import numpy as np
 import pybullet as p
 
-from mini_vesper.world import HOME, ARM_JOINTS, FINGER_JOINTS, TARGET_HAND, is_on
+from blockwright.world import HOME, ARM_JOINTS, FINGER_JOINTS, TARGET_HAND, is_on
 
 GRIPPER_DOWN = p.getQuaternionFromEuler([math.pi, 0, 0])
 

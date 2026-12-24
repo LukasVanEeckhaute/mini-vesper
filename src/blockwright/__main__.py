@@ -1,9 +1,9 @@
 import argparse
 import sys
 
-from mini_vesper.agent import generate_code, extract_code, run_code, describe_scene
-from mini_vesper.robot import Robot
-from mini_vesper.world import create_world
+from blockwright.agent import generate_code, extract_code, run_code, describe_scene
+from blockwright.robot import Robot
+from blockwright.world import create_world
 
 def main():
     parser = argparse.ArgumentParser(

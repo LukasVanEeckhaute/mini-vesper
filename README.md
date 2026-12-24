@@ -1,6 +1,6 @@
-# Mini-Vesper
+# Blockwright
 
-Mini-Vesper turns a task in plain language into a robot program. Claude writes Python code
+Blockwright turns a task in plain language into a robot program. Claude writes Python code
 against a small robot API and a simulated Franka Panda arm runs it in PyBullet.
 
 ![Demo: the robot builds a tower of four cubes](docs/demo.gif)
@@ -64,19 +64,19 @@ Requires [uv](https://docs.astral.sh/uv/), a C++ compiler (for PyBullet) and an 
 
 ```bash
 git clone https://github.com/LukasVanEeckhaute/mini-vesper.git
-cd mini-vesper
+cd blockwright
 uv sync
 cp .env.example .env   # then put your API key in .env
-uv run mini-vesper "Stack the blue cube on the red cube."
+uv run blockwright "Stack the blue cube on the red cube."
 ```
 
 Options:
 
 ```bash
-uv run mini-vesper "Task" --nogui   # no window, faster
-uv run mini-vesper "Task" --model claude-sonnet-5-5
-uv run mini-vesper "Task" --maxtokens 3000  # determine max tokens the model can use, default = 1500
-uv run mini-vesper --help
+uv run blockwright "Task" --nogui   # no window, faster
+uv run blockwright "Task" --model claude-sonnet-5-5 # model to use, default = claude Haiku 5.5
+uv run blockwright "Task" --maxtokens 3000  # determine max tokens the model can use, default = 1500
+uv run blockwright --help
 ```
 
 Each run calls the Claude API, which costs a small amount per task on your own API key.
@@ -115,7 +115,7 @@ Every change made to stop the agent from making mistakes, with the cause and the
 ## Project structure
 
 ```
-src/mini_vesper/
+src/blockwright/
 ├── __main__.py   # command line entry point
 ├── agent.py      # prompt building, LLM call, code extraction and execution
 ├── robot.py      # the Robot class: the API the LLM uses

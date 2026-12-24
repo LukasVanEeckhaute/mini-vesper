@@ -1,7 +1,7 @@
 [project]
-name = "mini-vesper"
+name = "blockwright"
 version = "0.1.0"
-description = "An AI agent that turns task descriptions into robot programs, tests them in simulation and fixes its own mistakes."
+description = "An AI agent that turns task descriptions into robot programs that run on a simulated robot arm"
 readme = "README.md"
 authors = [
     { name = "Lukas Van Eeckhaute", email = "lukas.van.eeckhaute@outlook.com" }
@@ -13,6 +13,9 @@ dependencies = [
     "pybullet>=3.2.7",
     "python-dotenv>=1.2.4",
 ]
+
+[project.scripts]
+blockwright = "blockwright.__main__:main"
 
 [build-system]
 requires = ["hatchling"]
