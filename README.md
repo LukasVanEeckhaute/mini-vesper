@@ -5,37 +5,40 @@ against a small robot API and a simulated Franka Panda arm runs it in PyBullet.
 
 ![Demo: the robot builds a tower of four cubes](docs/demo.gif)
 
-*Task: "Build a tower: green at the bottom, then purple, then blue, with red on top."*
+**Task:**
 
-*Code claude-haiku-5-5 returned:*
-#Tower site inside the reachable zone: (0.5, -0.2), ~0.54 m from base
+> Build a tower: green at the bottom, then purple, then blue, with red on top.
+
+**Code written by `claude-haiku-5-5`:**
+
+```python
+# Tower site inside the reachable zone: (0.5, -0.2), ~0.54 m from base
 tower_x, tower_y = 0.5, -0.2
 
-#1. Green cube at the bottom
+# 1. Green cube at the bottom
 if not robot.pick("green_cube"):
     raise RuntimeError("Failed to pick green_cube")
 if not robot.place_at([tower_x, tower_y, 0.025]):
     raise RuntimeError("Failed to place green_cube")
 
-#2. Purple cube on green
+# 2. Purple cube on green
 if not robot.pick("purple_cube"):
     raise RuntimeError("Failed to pick purple_cube")
 if not robot.place_on("green_cube"):
     raise RuntimeError("Failed to place purple_cube on green_cube")
 
-#3. Blue cube on purple
+# 3. Blue cube on purple
 if not robot.pick("blue_cube"):
     raise RuntimeError("Failed to pick blue_cube")
 if not robot.place_on("purple_cube"):
     raise RuntimeError("Failed to place blue_cube on purple_cube")
 
-#4. Red cube on top
+# 4. Red cube on top
 if not robot.pick("red_cube"):
     raise RuntimeError("Failed to pick red_cube")
 if not robot.place_on("blue_cube"):
     raise RuntimeError("Failed to place red_cube on blue_cube")
-
-robot.go_home()
+```
 
 ## How it works
 
