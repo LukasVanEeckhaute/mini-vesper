@@ -160,9 +160,10 @@ class Robot:
     def pick(self, object_name):
         """Returns to HOME position, opens gripper, lowers to 10 cm above the
         object with name object_name, lowers and grips the object and raises 
-        to 10 cm above the object again.
+        to 10 cm above the object again. (If an object is already being held
+        -> Exception)
 
-        Returns True if succeeded, else False
+        Raises RuntimeError if something goes wrong.
         """
 
         if self.gripper_object is not None:
@@ -170,45 +171,39 @@ class Robot:
 
         initial_home_position = self.go_home()
         if not(initial_home_position):
-            print("Failed to reach initial HOME position")
-            return False
+            raise RuntimeError("Failed to reach initial HOME position")
 
         opened = self.open_gripper()
         if not(opened):
-            print("Failed to open gripper")
-            return False
+            raise RuntimeError("Failed to open gripper")
 
         object_coordinates = self.get_position(object_name)
         above_obj_coordinates = np.array(object_coordinates) + np.array([0, 0, 0.1])
 
         initial_movement = self.move_to(list(above_obj_coordinates))
         if not(initial_movement):
-            print("Failed to make the initial movement to the object")
-            return False
+            raise RuntimeError("Failed to make the initial movement to the object")
 
         grabbing_movement = self.move_to(list(object_coordinates))
         if not(grabbing_movement):
-            print("Failed to make the final movement to the object")
-            return False
+            raise RuntimeError("Failed to make the final movement to the object")
 
         gripped = self.close_gripper()
         if not(gripped):
-            print("Failed to grip object")
-            return False
+            raise RuntimeError("Failed to grip object")
+        self.gripper_object = object_name
 
         final_movement = self.move_to(list(above_obj_coordinates))
         if not(final_movement):
-            print("Failed to make the final movement away from the object")
-            return False
+            raise RuntimeError("Failed to make the final movement away from the object")
 
         object_coordinates = self.get_position(object_name)
         gripper_coordinates = self.get_gripper_position()
         if not(abs(gripper_coordinates[2] - object_coordinates[2]) < 0.02):
-            print("Object hasn't been lifted")
-            return False
+            self.gripper_object = None
+            raise RuntimeError("Object hasn't been lifted")
 
-        self.gripper_object = object_name
-        return True
+        
 
     def place_on(self, object_name):
         """Places the object which is being held by the gripper (if no object
@@ -216,7 +211,7 @@ class Robot:
         object_name. After doing so the gripper is raised 10 cm above the 
         object which it just released. 
 
-        Returns True if succeeded, else False
+        Raises RuntimeError if something goes wrong
         """
         if self.gripper_object is None:
             raise Exception("Gripper is holding no object")
@@ -233,8 +228,7 @@ class Robot:
         ]
         initial_move = self.move_to(list(np.array(initial_coords) + np.array([0,0,0.1])))
         if not(initial_move):
-            print("Failed to make the initial movement to the object")
-            return False
+            raise RuntimeError("Failed to make the initial movement to the object")
 
         self.wait(0.2)
 
@@ -252,43 +246,38 @@ class Robot:
         
         placing_move = self.move_to(target_coords)
         if not(placing_move):
-            print("Failed to make the final movement to the object")
-            return False
+            raise RuntimeError("Failed to make the final movement to the object")
 
         opened = self.open_gripper()
         if not(opened):
-            print("Failed to open gripper")
-            return False
+            raise RuntimeError("Failed to open gripper")
 
         final_move = self.move_to(list(np.array(target_coords)+np.array([0,0,0.1])))
         if not(final_move):
-            print("Failed to make final movement away from target object")
-            return False
+            raise RuntimeError("Failed to make final movement away from target object")
 
         if not(is_on(self.objects, gripped_object, object_name)):
-            print("The gripper object wasn't correctly stacked on the target object")
             self.gripper_object = None
-            return False
+            raise RuntimeError("The gripper object wasn't correctly stacked on the target object")
 
         self.gripper_object = None
-        return True
 
     def place_at(self, coordinates):
         """Places the object which is being held by the gripper (if no
-        object is being held -> exception error) at the given coordinates.
+        object is being held -> exception error) at the given coordinates (z is on 
+        the floor zo z=0).
         After releasing the object, the gripper is moved to 10 cm above the ground.
         Raises ValueError if target coordinates are closer than 0.3 m or further than
         0.7 m  from base and if x < 0.1.
 
-        returns True if succeeded, else False
+        Raises RuntimeError if something goes wrong.
         """
         if self.gripper_object is None:
             raise Exception("Gripper is holding no object")
 
         initial_movement = self.move_to(list(np.array(coordinates) + np.array([0,0,0.1])))
         if not initial_movement:
-            print(f"Failed to move to coordinates: {coordinates}")
-            return False
+            raise RuntimeError(f"Failed to move to coordinates: {coordinates}")
 
         self.wait(0.2)
         
@@ -306,21 +295,17 @@ class Robot:
 
         placing_movement = self.move_to(target_coords)
         if not placing_movement:
-            print("Failed to preform placing movement")
-            return False
+            raise RuntimeError("Failed to preform placing movement")
 
         opened = self.open_gripper()
         if not opened:
-            print("Failed to release object")
-            return False
+            raise RuntimeError("Failed to release object")
 
         final_move = self.move_to(list(np.array(coordinates) + np.array([0,0,0.1])))
         if not final_move:
-            print(f"Failed to move away from the dropped object at {coordinates}")
-            return False
+            raise RuntimeError(f"Failed to move away from the dropped object at {coordinates}")
         
         self.gripper_object = None
-        return True
 
 
     #------------------Help functions------------------
@@ -360,6 +345,6 @@ class Robot:
     def _check_workspace(self, x, y):
         """Checks if x- and y-coordinates are within the workspace of the robot, if not it raises a ValueError"""
         distance_to_base = math.hypot(x,y)
-        if x < 0 or distance_to_base < 0.3 or distance_to_base > 7:
+        if x < 0 or distance_to_base < 0.3 or distance_to_base > 0.7:
             raise ValueError(f"Target ({x},{y}) is outside the safe workspace. Choose a point with x > 0.1 and a distance between 0.3 and 0.7m from the base")
 

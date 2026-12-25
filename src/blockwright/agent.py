@@ -2,6 +2,7 @@ import inspect
 import textwrap
 import re
 import traceback
+import sys
 
 import pybullet as p
 from anthropic import Anthropic
@@ -58,19 +59,16 @@ def describe_scene(robot):
 
     return "\n".join(lines)
 
-def generate_code(robot, task, model="claude-haiku-5-5", max_tokens=1500):
+def generate_code(robot, messages, model, max_tokens):
     """Asks the LLM to generate code that solves the task, returns the text of the answer and the token usage."""
 
     system = f"{SYSTEM_PROMPT}\nAvailable methods:\n\n{describe_api(type(robot))}"
-    user = f"Scene:\n{describe_scene(robot)}\n\nTask: {task}"
 
     response = client.messages.create(
     model=model,
     max_tokens=max_tokens,
     system=system,
-    messages=[
-        {"role": "user", "content": user}
-    ]
+    messages=messages
     )
 
     if response.stop_reason == "max_tokens":
@@ -87,7 +85,7 @@ def extract_code(text):
     return match.group(1).strip()
     
 
-def run_code(code, robot):
+def run_code(robot, code):
     """Runs code with only `robot` available.
 
     Returns (True, None) if the code ran without errors,
@@ -99,4 +97,45 @@ def run_code(code, robot):
     except Exception:
         return False, traceback.format_exc()
     
+def solve(robot, task, model="claude-haiku-5-5", max_tokens=5000, max_tries = 3):
+    """Asks the LLM to generate code for a given task, if the code doesn't run
+    because of an error, the LLM is given his old code with the error message
+    and the new scene and tries again until max_tries.
 
+    Returns a list of tuples containing code attempts and token usages, a list of errors
+    and a Boolean that's True if the code worked.
+    """
+    outputs = []
+    errors = []
+    content = f"Scene:\n{describe_scene(robot)}\n\nTask: {task}"
+    chat_context = [{"role": "user", "content": content}]
+
+    for _ in range(max_tries):
+        try:
+            output, usage = generate_code(robot, chat_context, model, max_tokens)
+        except RuntimeError as e:
+            outputs.append((None, 0))
+            errors.append(str(e))
+            chat_context.append({"role": "user", "content": "Your answer was too long and got cut off. Give a shorter solution."})
+            continue
+
+        try:
+            code = extract_code(output)
+        except ValueError as e:
+            outputs.append(output, usage.input_tokens + usage.output_tokens)
+            errors.append(str(e))
+            chat_context.append({"role": "assistant", "content": output})
+            chat_context.append({"role": "user", "content": "No code block was found in your answer. Answer with exactly one Python code block."})
+            continue
+
+        outputs.append((output, usage.input_tokens + usage.output_tokens))
+        success, error = run_code(robot, code)
+        errors.append(error)
+
+        if success:
+            return outputs, errors, True
+
+        chat_context.append({"role": "assistant", "content": output})
+        chat_context.append({"role": "user", "content": f"The error of your code was: {error}, the scene after this code is now: {describe_scene(robot)}. Finish the task starting from this scene"})
+
+    return outputs, errors, False
